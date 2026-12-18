@@ -22,6 +22,12 @@
 //   EVIDENCE         evidence directory                                  (required)
 //   GC_DEADLINE_MS   wait for GC after the last delete                   900000
 //   READER_MS        pause between reader rounds through AEM             1000
+//   OAK_VALIDATOR_AUTH_TOKEN[_FILE]  validator token, resolved by oak-chain-infra's validatorAuthToken()
+//                    (the variable, else the file, default ~/.config/oak-chain/validator-auth-token)
+// Validator calls carry the token; AEM calls carry only AEM_AUTH. The test wallet is registered on every
+// member before its first write and on any member a redirect leads to. Writes and deletes are EIP-712
+// envelopes when a member publishes envelopeDomain (GET /v1/blockchain/config), else legacy EIP-191.
+// Members on the live root's ports (8090, 8092, 8094) are refused unless --allow-live-root is given.
 // Exit: 0 PASS, 1 FAIL, 2 refused before any write.
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -34,6 +40,12 @@ const need = (k) => { if (!env[k]) { console.error(`${k} is required`); process.
 const INFRA = resolve(env.OAK_CHAIN_INFRA ?? new URL('../../../oak-chain-infra', import.meta.url).pathname);
 const VALIDATORS = (env.VALIDATORS ?? 'http://127.0.0.1:8390,http://127.0.0.1:8392,http://127.0.0.1:8394').split(',');
 const MOUNTED = env.MOUNTED ?? VALIDATORS[0];
+const LIVE_PORTS = ['8090', '8092', '8094'];
+const live = [...new Set([...VALIDATORS, MOUNTED])].filter((u) => LIVE_PORTS.includes(new URL(u).port));
+if (live.length && !process.argv.includes('--allow-live-root')) {
+  console.error(`refusing the live root (${live.join(', ')}): rerun with --allow-live-root to approve writes and deletes there`);
+  process.exit(2);
+}
 const STORE = need('STORE');
 const RELAY_LOG = need('RELAY_LOG');
 const AEM = env.AEM ?? 'http://localhost:4502';
@@ -44,7 +56,11 @@ const GC_DEADLINE_MS = Number(env.GC_DEADLINE_MS ?? 900_000);
 const READER_MS = Number(env.READER_MS ?? 1000);
 const PLAN = { controlMessages: 2, controlBinaries: 1, bulkWrites: 16, bulkChars: 180_000, doomedBinaries: 3, binaryBytes: 20_480 };
 
-const { buildWrite, buildDelete, testKey } = await import(pathToFileURL(join(INFRA, 'src/tx.mjs')));
+const { buildWrite, buildDelete, buildEnvelopeWrite, buildEnvelopeDelete, parseEnvelopeDomain, testKey } = await import(pathToFileURL(join(INFRA, 'src/tx.mjs')));
+const { validatorAuthToken } = await import(pathToFileURL(join(INFRA, 'src/validator-auth.mjs')));
+const TOKEN = validatorAuthToken();
+const VALIDATOR_HEADERS = TOKEN ? { Authorization: TOKEN } : {};
+if (!TOKEN) console.error('no validator token (OAK_VALIDATOR_AUTH_TOKEN or its file): validators that require one answer 401');
 const { classifyOperation } = await import(pathToFileURL(join(INFRA, 'src/harness/client.mjs')));
 const { evaluateSegmentGc, evaluateBinaryDeletes, recordRuns, filler } = await import(pathToFileURL(join(INFRA, 'src/federation-gc.mjs')));
 
@@ -64,7 +80,7 @@ const assert = (name, ok, expected, observed) => {
 class Abort extends Error {}
 
 let seq = 0;
-async function call(label, method, url, { form, files, headers = {}, raw = false, timeoutMs = 30_000 } = {}) {
+async function call(label, method, url, { form, files, headers = VALIDATOR_HEADERS, raw = false, timeoutMs = 30_000 } = {}) {
   const id = ++seq;
   const started = now();
   let body;
@@ -108,9 +124,29 @@ async function leader() {
   }
   throw new Abort('no leader');
 }
+// Registration is member-local: register the wallet on each member before writing through it.
+const registered = new Set();
+async function register(base, wallet) {
+  if (registered.has(base)) return true;
+  const r = await call(`register ${wallet.slice(0, 10)} on ${base}`, 'POST', `${base}/v1/register-client`, { form: { walletAddress: wallet, clientType: 'supply-chain' } });
+  if (r.status >= 200 && r.status < 300) registered.add(base);
+  return registered.has(base);
+}
+// The cluster's EIP-712 domain from the first member that publishes one, or null (legacy signing).
+async function envelopeDomain() {
+  const answers = [];
+  for (const v of VALIDATORS) {
+    const r = await call('p0 blockchain config', 'GET', `${v}/v1/blockchain/config`);
+    const domain = r.status === 200 ? parseEnvelopeDomain(r.json) : null;
+    if (domain) return { domain, why: `envelopeDomain from ${v}` };
+    answers.push(`${v} HTTP ${r.status}`);
+  }
+  return { domain: null, why: `no envelopeDomain: ${answers.join(', ')}` };
+}
 async function submit(label, route, form, files) {
   let url = `${await leader()}${route}`;
   for (let i = 0; i < 6; i += 1) {
+    await register(url.includes(route) ? url.slice(0, url.indexOf(route)) : new URL(url).origin, form.walletAddress);
     const r = await call(label, 'POST', url, { form, files });
     if (r.status === 307 && r.location) { url = r.location.replace('//localhost:', '//127.0.0.1:'); continue; }
     if (r.status === 503 && JSON.stringify(r.json ?? '').includes('no_quorum')) { await sleep(2000); continue; }
@@ -199,6 +235,14 @@ async function main() {
   const ns = `/oak-chain/${key.address.slice(2, 4)}/${key.address.slice(4, 6)}/${key.address.slice(6, 8)}/${key.address}`;
   writeFileSync(join(EV, 'plan.json'), JSON.stringify({ nonce, address: key.address, ns, PLAN, VALIDATORS, MOUNTED, AEM, STORE, GC_DEADLINE_MS }, null, 2));
   log(`namespace ${ns}`);
+  const { domain, why } = await envelopeDomain();
+  log(`signing: ${domain ? 'EIP-712 envelope' : 'legacy EIP-191'} (${why})`);
+  const signWrite = (contentType, message, binary) => (domain
+    ? buildEnvelopeWrite({ binary, contentType, domain, key: key.privateKey, message, mimeType: binary ? 'application/octet-stream' : undefined })
+    : buildWrite({ contentType, key: key.privateKey, message }));
+  const signDelete = (contentPath) => (domain
+    ? buildEnvelopeDelete({ contentPath, domain, key: key.privateKey })
+    : buildDelete({ contentPath, key: key.privateKey }));
 
   // P0 preflight
   const root = await aem('p0 mount root', '/oak-chain.json');
@@ -207,7 +251,8 @@ async function main() {
   for (const v of VALIDATORS) {
     const s = await call('p0 gc status', 'GET', `${v}/v1/gc/status`);
     baseline[v] = s.json?.binary?.deletes ?? {};
-    if (!s.json?.segment) throw new Abort(`${v} serves no segment GC status (wrong jar?)`);
+    if (!s.json?.segment) throw new Abort(`${v} serves no segment GC status (HTTP ${s.status}; wrong jar or token?)`);
+    if (!(await register(v, key.address))) throw new Abort(`${v} did not register the test wallet`);
   }
 
   // P1 write
@@ -221,7 +266,7 @@ async function main() {
   }
   log(`P1 write ${items.length} items`);
   for (const item of items) {
-    const form = buildWrite({ contentType: item.kind === 'binary' ? 'file' : 'page', key: key.privateKey, message: item.message });
+    const form = item.kind === 'binary' ? signWrite('file', item.message, item.bytes) : signWrite('page', item.message);
     item.proposalId = form.proposalId;
     const files = item.kind === 'binary' ? [{ field: 'file', name: `${item.id}.bin`, type: 'application/octet-stream', bytes: item.bytes }] : null;
     const r = await submit(`p1 write ${item.id}`, '/v1/propose-write', form, files);
@@ -260,7 +305,7 @@ async function main() {
   // P4 delete the doomed items
   log(`P4 delete ${doomed.length} items`);
   for (const item of doomed) {
-    const form = buildDelete({ contentPath: item.storagePath, key: key.privateKey });
+    const form = signDelete(item.storagePath);
     item.deleteId = form.proposalId;
     const r = await submit(`p4 delete ${item.id}`, '/v1/propose-delete', form);
     if (r.status !== 202) throw new Abort(`delete ${item.id}: HTTP ${r.status}`);
@@ -307,7 +352,7 @@ async function main() {
 
   // P7 writes after GC reach AEM
   const late = { id: 'after-gc', kind: 'message', message: msg('written after GC') };
-  const lf = buildWrite({ contentType: 'page', key: key.privateKey, message: late.message });
+  const lf = signWrite('page', late.message);
   const lr = await submit('p7 write after gc', '/v1/propose-write', lf);
   late.storagePath = lr.json?.storagePath;
   const lo = await committed('p7 after-gc', lf.proposalId);

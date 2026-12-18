@@ -10,15 +10,22 @@
 //   4. all validators report the same path -> type listing;
 //   5. with AEM set: AEM reads every node through the mount with the same primary type, and its
 //      error.log gains no ERROR line at all meanwhile.
-// It never starts, stops or signals anything; it writes only to its own fresh wallet.
+// It never starts, stops or signals anything; it writes only to its own fresh wallet, which it
+// registers on every member first (registration is member-local) and on any member a redirect leads to.
+// Writes are EIP-712 envelopes when a member publishes envelopeDomain, else legacy EIP-191.
+//
+// usage: VALIDATORS=http://127.0.0.1:8390,http://127.0.0.1:8392,http://127.0.0.1:8394 typed-tree.mjs [--allow-live-root]
+// The live root's ports (8090, 8092, 8094) are refused unless --allow-live-root is given.
 //
 // Environment:
 //   OAK_CHAIN_INFRA  oak-chain-infra checkout (tx.mjs)          ../../../oak-chain-infra
-//   VALIDATORS       comma list of cluster members               http://127.0.0.1:8090,8092,8094
+//   VALIDATORS       comma list of cluster members               (required, no default)
+//   OAK_VALIDATOR_AUTH_TOKEN[_FILE]  validator token, resolved by oak-chain-infra's validatorAuthToken()
+//                    (the variable, else the file, default ~/.config/oak-chain/validator-auth-token)
 //   EVIDENCE         directory for listings and assertions       (optional)
 //   AEM, AEM_AUTH    opted-in AEM author and user:password       (optional), admin:admin
 //   AEM_HOME         that AEM's home, for crx-quickstart/logs/error.log (required with AEM)
-// Exit: 0 PASS, 1 FAIL.
+// Exit: 0 PASS, 1 FAIL, 2 refused before any write.
 
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -26,9 +33,23 @@ import { pathToFileURL } from 'node:url';
 
 const env = process.env;
 const INFRA = resolve(env.OAK_CHAIN_INFRA ?? new URL('../../../oak-chain-infra', import.meta.url).pathname);
-const VALIDATORS = (env.VALIDATORS ?? 'http://127.0.0.1:8090,http://127.0.0.1:8092,http://127.0.0.1:8094').split(',');
+if (!env.VALIDATORS) {
+  console.error('VALIDATORS is required (comma list of cluster members); there is no default');
+  process.exit(2);
+}
+const VALIDATORS = env.VALIDATORS.split(',');
+const LIVE_PORTS = ['8090', '8092', '8094'];
+const live = VALIDATORS.filter((u) => LIVE_PORTS.includes(new URL(u).port));
+if (live.length && !process.argv.includes('--allow-live-root')) {
+  console.error(`refusing the live root (${live.join(', ')}): rerun with --allow-live-root to approve writes there`);
+  process.exit(2);
+}
 const EV = env.EVIDENCE;
-const { buildWrite, testKey } = await import(pathToFileURL(join(INFRA, 'src/tx.mjs')));
+const { buildWrite, buildEnvelopeWrite, parseEnvelopeDomain, testKey } = await import(pathToFileURL(join(INFRA, 'src/tx.mjs')));
+const { validatorAuthToken } = await import(pathToFileURL(join(INFRA, 'src/validator-auth.mjs')));
+const TOKEN = validatorAuthToken();
+const VALIDATOR_HEADERS = TOKEN ? { Authorization: TOKEN } : {};
+if (!TOKEN) console.error('no validator token (OAK_VALIDATOR_AUTH_TOKEN or its file): validators that require one answer 401');
 const { classifyOperation } = await import(pathToFileURL(join(INFRA, 'src/harness/client.mjs')));
 
 const CONTAINER = 'oak:Unstructured';
@@ -42,7 +63,7 @@ const assert = (name, ok, observed) => {
 };
 
 async function getJson(url, init) {
-  const res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(30_000), ...init });
+  const res = await fetch(url, { headers: VALIDATOR_HEADERS, redirect: 'manual', signal: AbortSignal.timeout(30_000), ...init });
   let json = null;
   try { json = await res.json(); } catch { /* not json */ }
   return { status: res.status, json, location: res.headers.get('location') };
@@ -51,9 +72,29 @@ async function leader() {
   for (const v of VALIDATORS) if ((await getJson(`${v}/v1/consensus/status`)).json?.currentRole === 'LEADER') return v;
   throw new Error('no leader');
 }
+// Registration is member-local: register the wallet on each member before writing through it.
+const registered = new Set();
+async function register(base, wallet) {
+  if (registered.has(base)) return true;
+  const r = await getJson(`${base}/v1/register-client`, { method: 'POST', body: new URLSearchParams({ walletAddress: wallet, clientType: 'supply-chain' }) });
+  if (r.status >= 200 && r.status < 300) registered.add(base);
+  return registered.has(base);
+}
+async function envelopeDomain() {
+  const answers = [];
+  for (const v of VALIDATORS) {
+    const r = await getJson(`${v}/v1/blockchain/config`);
+    const domain = r.status === 200 ? parseEnvelopeDomain(r.json) : null;
+    if (domain) return { domain, why: `envelopeDomain from ${v}` };
+    answers.push(`${v} HTTP ${r.status}`);
+  }
+  return { domain: null, why: `no envelopeDomain: ${answers.join(', ')}` };
+}
 async function write(fields) {
-  let url = `${await leader()}/v1/propose-write`;
+  const route = '/v1/propose-write';
+  let url = `${await leader()}${route}`;
   for (let i = 0; i < 6; i += 1) {
+    await register(url.includes(route) ? url.slice(0, url.indexOf(route)) : new URL(url).origin, fields.walletAddress);
     const r = await getJson(url, { method: 'POST', body: new URLSearchParams(fields) });
     if (r.status === 307 && r.location) { url = r.location.replace('//localhost:', '//127.0.0.1:'); continue; }
     if (r.status >= 300) throw new Error(`write ${fields.proposalId}: HTTP ${r.status} ${JSON.stringify(r.json)}`);
@@ -93,9 +134,15 @@ async function walk(validator) {
 
 const key = testKey(0, `typed-tree-${Date.now()}`);
 const wallet = key.address.toLowerCase();
+const unregistered = [];
+for (const v of VALIDATORS) if (!(await register(v, wallet))) unregistered.push(v);
+assert('wallet-registered', unregistered.length === 0, unregistered.length ? unregistered : `${VALIDATORS.length} members`);
+const { domain, why } = await envelopeDomain();
+console.log(`signing: ${domain ? 'EIP-712 envelope' : 'legacy EIP-191'} (${why})`);
+const sign = (fields) => (domain ? buildEnvelopeWrite({ ...fields, domain, key: key.privateKey }) : buildWrite({ ...fields, key: key.privateKey }));
 const outcomes = [
-  await write(buildWrite({ key: key.privateKey, organization: 'typecheck', message: `typed-tree org ${Date.now()}` })),
-  await write(buildWrite({ key: key.privateKey, message: `typed-tree plain ${Date.now()}` })),
+  await write(sign({ organization: 'typecheck', message: `typed-tree org ${Date.now()}` })),
+  await write(sign({ message: `typed-tree plain ${Date.now()}` })),
 ];
 assert('writes-committed', outcomes.every((o) => o === 'COMMITTED'), outcomes.join(','));
 await sleep(3000);
