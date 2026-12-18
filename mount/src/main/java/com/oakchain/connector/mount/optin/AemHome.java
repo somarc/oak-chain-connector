@@ -157,13 +157,26 @@ final class AemHome {
             return List.of();
         }
         List<String> lines = Files.readAllLines(log);
-        int start = 0;
+        return lines.subList(bootStart(lines), lines.size());
+    }
+
+    /**
+     * Index of the first line of the current boot. AEM 6.5 LTS logs "LogbackManager initialized at bundle
+     * startup" once per boot; the AEM as a Cloud Service SDK doesn't, but both log the Sling ID (read, or
+     * created on the first start) once per boot. Without either marker the whole log counts.
+     */
+    static int bootStart(List<String> lines) {
+        int slingId = -1;
         for (int i = lines.size() - 1; i >= 0; i--) {
-            if (lines.get(i).contains("LogbackManager initialized at bundle startup")) {
-                start = i;
-                break;
+            String line = lines.get(i);
+            if (line.contains("LogbackManager initialized at bundle startup")) {
+                return i;
+            }
+            if (slingId < 0 && line.contains("SlingSettingsServiceImpl")
+                    && (line.contains("Read Sling ID") || line.contains("Created new Sling ID"))) {
+                slingId = i;
             }
         }
-        return lines.subList(start, lines.size());
+        return Math.max(slingId, 0);
     }
 }
