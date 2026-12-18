@@ -5,6 +5,10 @@
 #
 # usage: cycle.sh <vanilla-aem-home> <work-dir> <validator-url> [rounds=2] [port=4502]
 # env:   OAKCHAIN_AEM_AUTH=user:password (default admin:admin for a lab instance)
+#        OAK_VALIDATOR_AUTH_TOKEN, else the file OAK_VALIDATOR_AUTH_TOKEN_FILE
+#          (default ~/.config/oak-chain/validator-auth-token): the validator token, resolved like
+#          oak-chain-infra's oak_auth_load and handed to the tool by name (--token-env), never as an argument;
+#          only the tool's processes get it, not AEM
 #        JAVA_HOME (defaults to the java on PATH)
 #
 # The vanilla source is only copied, never modified. The work dir is replaced.
@@ -19,15 +23,19 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 JAR="$(ls "$HERE"/../target/oak-chain-connector.mount-*.jar | grep -v sources | head -1)"
 JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 export OAKCHAIN_AEM_AUTH="${OAKCHAIN_AEM_AUTH:-admin:admin}"
+TOKEN_FILE="${OAK_VALIDATOR_AUTH_TOKEN_FILE:-$HOME/.config/oak-chain/validator-auth-token}"
+TOKEN="${OAK_VALIDATOR_AUTH_TOKEN:-}"
+if [ -z "$TOKEN" ] && [ -s "$TOKEN_FILE" ]; then TOKEN="$(tr -d '[:space:]' <"$TOKEN_FILE")"; fi
 QS_JAR="$(cd "$SRC" && ls cq-quickstart-*.jar aem*-*.jar 2>/dev/null | head -1)"
 LOG="$WORK.cycle.log"
 SUMMARY=()
 
 [ -f "$JAR" ] || { echo "build the bundle first (mvn install)"; exit 2; }
 [ -n "$QS_JAR" ] || { echo "no quickstart jar in $SRC"; exit 2; }
+[ -n "$TOKEN" ] || echo "no validator token (OAK_VALIDATOR_AUTH_TOKEN or $TOKEN_FILE): validators that require one answer 401" >&2
 if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then echo "port $PORT is busy"; exit 2; fi
 
-tool() { "$JAVA" -jar "$JAR" "$@" >>"$LOG" 2>&1; }
+tool() { OAKCHAIN_LAB_VALIDATOR_TOKEN="$TOKEN" "$JAVA" -jar "$JAR" "$@" >>"$LOG" 2>&1; }
 
 step() { # name, command...
   local name="$1"; shift
@@ -59,8 +67,8 @@ rm -rf "$WORK" && cp -a "$SRC" "$WORK" || { echo "copy failed"; exit 2; }
 echo "work copy: $WORK  (log: $LOG)"
 
 for round in $(seq 1 "$ROUNDS"); do
-  step "r$round preflight"          tool preflight "$WORK" --validator "$VALIDATOR"
-  step "r$round enable"             tool enable "$WORK" --validator "$VALIDATOR" || break
+  step "r$round preflight"          tool preflight "$WORK" --validator "$VALIDATOR" --token-env OAKCHAIN_LAB_VALIDATOR_TOKEN
+  step "r$round enable"             tool enable "$WORK" --validator "$VALIDATOR" --token-env OAKCHAIN_LAB_VALIDATOR_TOKEN || break
   start_aem
   step "r$round verify opted-in"    tool verify "$WORK" --aem-url "http://localhost:$PORT" --write-probe --timeout 600
   step "r$round stop"               stop_aem

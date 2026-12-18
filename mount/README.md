@@ -107,7 +107,18 @@ lifecycle repeatedly on a fresh copy:
 preflight → enable → start → verify → stop → status → disable → start → verify (opted out) → stop.
 `lab/relay.py` is a disposable TCP relay for outage tests; with a log file it records every request line, e.g. which segments AEM fetched.
 `lab/validator-gc.mjs` runs validator GC under a live opted-in AEM and judges it (see Garbage collection).
+`lab/typed-tree.mjs` writes two records and checks that every node under `/oak-chain` has a NAME primary type on every validator (and through AEM when `AEM` is set).
 `lab/JmxProbe.java` attaches to a local AEM JVM over the JDK Attach API to read or invoke Oak's GC MBeans.
+
+Validators answer 401 on every route but `/health`, `/health/local` and browser sign-in unless the
+`Authorization` header carries the validator token. The labs resolve it the way oak-chain-infra does
+(`validatorAuthToken()` / `oak_auth_load`): `OAK_VALIDATOR_AUTH_TOKEN`, else the file
+`OAK_VALIDATOR_AUTH_TOKEN_FILE` (default `~/.config/oak-chain/validator-auth-token`). They never print it.
+- `cycle.sh` hands it only to the opt-in tool, as `OAKCHAIN_LAB_VALIDATOR_TOKEN`, and passes `--token-env OAKCHAIN_LAB_VALIDATOR_TOKEN` to `preflight` and `enable`, so the mount config carries it too.
+- `validator-gc.mjs` and `typed-tree.mjs` send it on every validator call and never to AEM. Before writing they register their test wallet (`POST /v1/register-client`, `clientType=supply-chain`) on every member in `VALIDATORS`, and on any member a leader redirect leads to: registration is member-local. Writes and deletes are EIP-712 envelopes (oak-chain-infra `tx.mjs`) when a member publishes `envelopeDomain` on `/v1/blockchain/config`, as a cluster with `admission.envelope=required` does, and legacy EIP-191 otherwise. The run log names the signing mode.
+- `typed-tree.mjs` has no default cluster: `VALIDATORS` is required.
+- Both `.mjs` labs refuse members on the live root's ports (8090, 8092, 8094), exiting 2 before any request, unless `--allow-live-root` is given.
+- Before `validator-gc.mjs`, enable the AEM under test with `--token-env` so the mount itself can read the validator.
 
 ## AEM 6.5 LTS API controller
 
