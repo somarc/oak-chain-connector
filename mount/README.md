@@ -49,10 +49,12 @@ change:
 ```bash
 JAR=oak-chain-connector.mount-0.1.0-SNAPSHOT.jar
 AEM=/opt/aem/author                      # the directory that contains crx-quickstart
+export OAKCHAIN_VALIDATOR_TOKEN='<validator token>'   # validators answer 401 without it
 
-java -jar $JAR preflight $AEM --validator http://validator:8090   # read-only; safe while AEM runs
-# stop AEM
-java -jar $JAR enable    $AEM --validator http://validator:8090   # refuses unless AEM is stopped
+# read-only; safe while AEM runs
+java -jar $JAR preflight $AEM --validator http://validator:8090 --token-env OAKCHAIN_VALIDATOR_TOKEN
+# stop AEM, then (refuses unless AEM is stopped)
+java -jar $JAR enable    $AEM --validator http://validator:8090 --token-env OAKCHAIN_VALIDATOR_TOKEN
 # start AEM
 OAKCHAIN_AEM_AUTH=admin:admin java -jar $JAR verify $AEM --aem-url http://localhost:4502
 java -jar $JAR status    $AEM                                     # what is applied; detects drift
@@ -129,9 +131,10 @@ LTS restricts which bundles may wire to some exports. `com.adobe.granite.apicont
 - Renaming the bundle into an allowed namespace would get past the check, but it is the wrong fix.
 - `preflight` checks both rules offline against the target instance's own bundle cache.
 
-## Verified on AEM 6.5 LTS SP3 (6.6.3.20260819), 2026-11-01
+## Verified on AEM 6.5 LTS SP3 (6.6.3.20260819)
 
-Lab copy of a virgin instance, live 3-validator cluster, validator-0 on `:8090`:
+Lab copies of a virgin instance, live 3-validator cluster, validator-0 on `:8090`. Rows are from 2026-11-01 unless they
+carry another date.
 
 | Check | Result |
 |---|---|
@@ -147,6 +150,8 @@ Lab copy of a virgin instance, live 3-validator cluster, validator-0 on `:8090`:
 | AEM Revision Clean Up after opt-in | Before the fix, the role-less status reads "no service of type RevisionGCMBean found". With `role=composite-global` the real task ran from Operations: estimation measured the in-place `repository/segmentstore` and skipped (+1%, below 1 GB, as AEM does). Forced once (estimation off over JMX), it ran a full compaction and cleanup of that store with the mount attached; the task SUCCEEDED, `gc.log` gained its entry, and verify stayed clean. |
 | Upgrading the tool on an opted-in instance | Re-running `enable` with the version that also manages `RevisionCleanupTask~main` backed up the shipped original first; `status` showed no drift. |
 | Opt-in lifecycle, 2 rounds (`lab/cycle.sh` on a fresh copy of a virgin instance) | 16/16 steps pass. Opted in: 591/591 bundles active, one composite registration, mount connected, 0 ERROR lines, mount write rejected, global write OK. Opted out: 590/590 active, bundle uninstalled, `/oak-chain` 404, primary TarMK back on `repository/segmentstore`, 0 ERROR lines. enable ≈1 s, start+verify ≈11 s |
+| Live cluster round trip, 2026-12-18 (`lab/typed-tree.mjs --allow-live-root` with `AEM` set) | 10/10 assertions pass:<br>• Two EIP-712-signed records committed.<br>• All three validators agree on 108 nodes, every one typed NAME.<br>• AEM reads all 108 with the same types, and its `error.log` gains no ERROR line.<br><br>Each head advance reaches AEM within one 5 s refresh. |
+| Current bundle (Oak commons, cache and shaded Guava embedded), 2026-12-18 | `lab/cycle.sh`, 2 rounds: 16/16 steps pass, 0 ERROR lines in four boots; with the mount enabled, 592/592 bundles active.<br><br>Reading all of `/oak-chain` through AEM matches the validators' 108 nodes and primary types, and the genesis binary's SHA-256 equals its blob ID. |
 
 Unit tests (`mvn test`) reproduce the Oak layer in-process: Apache Oak 2.4.0 `FileStore` served over the validator HTTP contract and mounted in a stock `CompositeNodeStore`.
 
@@ -177,6 +182,23 @@ role filter and finds the global store's blob GC.
 | A new unfiltered `BlobStore` | the global store | Never publish one. The mount's `HttpBlobStore` is private. |
 | Mount provider unbind (bundle update/stop, config change) | `CompositeNodeStoreService` unregisters the composite | Treat like an Oak bundle: change it in a maintenance window |
 | `MountInfoProviderService` config change | the composite (static) | Same |
+
+## AEM as a Cloud Service SDK (not supported)
+
+Tried on the AEM as a Cloud Service SDK 2026.10 (Apache Oak 2.8.0), 2026-12-18.
+
+- **The bundle runs there.** It resolves because of the embedding rule above. On a booted copy, after `enable` and
+  a restart, `verify` passes:
+  - The bundle is active, and `/oak-chain` is mounted and connected.
+  - There is one composite registration.
+- **Writes under the mount are rejected there too.**
+- **The SDK's indexes don't survive it.** Once any non-default mount exists, Oak treats a versioned Lucene index
+  (`name-N`) as active only if it carries `:oak:mount-*` index data (`LucenePropertyIndex.filterReplacedIndexes()`,
+  `IndexName.isIndexActive`). The SDK's versioned indexes have none, so most of them go unused and many queries
+  traverse, Sling's alias and vanity-path queries among them.
+- **AEM 6.5 LTS is unaffected:** its indexes are unversioned.
+- **No counterpart in the cloud.** In AEM as a Cloud Service, Adobe manages the repository configuration, so `enable`
+  has no counterpart there.
 
 ## Known limits
 

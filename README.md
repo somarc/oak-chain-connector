@@ -11,15 +11,19 @@ bundle and an opt-in tool in the same jar (`preflight`, `enable`, `verify`, `sta
 ```bash
 mvn install    # builds mount/ (JDK 17+, Maven 3.9+)
 JAR=$(ls mount/target/oak-chain-connector.mount-*.jar)
-java -jar $JAR preflight /opt/aem/author --validator http://validator.example.internal:8090
+export OAKCHAIN_VALIDATOR_TOKEN='<validator token>'   # validators answer 401 without it
+java -jar $JAR preflight /opt/aem/author \
+  --validator http://validator.example.internal:8090 --token-env OAKCHAIN_VALIDATOR_TOKEN
 ```
+
+The tool reads the token from the environment variable you name and never takes it as an argument.
 
 ## Scope
 
 | | |
 |---|---|
-| Supported | AEM 6.5 LTS author on TarMK, Java 17 or 21. Demonstrated on SP3 (Apache Oak 2.4.0). |
-| Not supported | AEM as a Cloud Service, AEM 6.5 (non-LTS), MongoMK. Publish instances are untested. |
+| Supported | AEM 6.5 LTS author on TarMK, Java 17 or 21. Verified on SP3 (6.6.3, Apache Oak 2.4.0), most recently on 2026-12-18 against a live three-validator cluster. |
+| Not supported | AEM as a Cloud Service: the bundle resolves on its SDK, but the mount is not supported there ([why](mount/README.md#aem-as-a-cloud-service-sdk-not-supported)). AEM 6.5 (non-LTS), MongoMK. Publish instances are untested. |
 | Read-only | AEM reads chain content. Writes go through the validator API or the Oak Chain SDK. |
 | Support boundary | Adobe does not support a composite node store on AEM 6.5 LTS with TarMK; opting in accepts that, opting out restores the original configuration byte for byte. |
 
