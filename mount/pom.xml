@@ -193,13 +193,26 @@ Private-Package: com.oakchain.connector.mount.*
 # Pull exactly the Segment Tar packages our code reaches into the bundle, privately.
 # The spi.* packages are embedded too, so SegmentGraph and the persistence SPI come
 # from one class loader and our persistence can never match AEM's SegmentNodeStorePersistence.
--conditionalpackage: org.apache.jackrabbit.oak.segment.*, org.apache.jackrabbit.oak.backup.*, com.codahale.metrics.*
-# Never import Segment Tar internals or its privately embedded netty from AEM.
+# Oak's commons, cache, toggle and memory packages, its shaded Guava and Caffeine are embedded too: the
+# AEM as a Cloud Service SDK's API regions don't let add-on bundles wire to them (none is in the global
+# region), and AEM 6.5 LTS resolves the bundle either way.
+-conditionalpackage: org.apache.jackrabbit.oak.segment.*, org.apache.jackrabbit.oak.backup.*, com.codahale.metrics.*, \
+    org.apache.jackrabbit.guava.*, org.apache.jackrabbit.oak.commons.*, org.apache.jackrabbit.oak.cache.*, \
+    org.apache.jackrabbit.oak.spi.toggle.*, org.apache.jackrabbit.oak.plugins.memory.*, com.github.benmanes.caffeine.*
+# Never import Segment Tar internals or its privately embedded netty from AEM. What the embedded Guava and
+# Caffeine reference only optionally (App Engine, annotations, sun.misc) stays optional.
 Import-Package: \
     !org.apache.jackrabbit.oak.segment.*, \
     !org.apache.jackrabbit.oak.backup.*, \
     !io.netty.*, \
     !com.codahale.metrics.*, \
+    org.apache.jackrabbit.guava.appengine.*;resolution:=optional, \
+    org.apache.jackrabbit.guava.apphosting.*;resolution:=optional, \
+    org.apache.jackrabbit.guava.errorprone.*;resolution:=optional, \
+    org.jspecify.*;resolution:=optional, \
+    sun.misc;resolution:=optional, \
+    com.google.errorprone.*;resolution:=optional, \
+    org.checkerframework.*;resolution:=optional, \
     *
 # Only generate DS/metatype for our own component, never for embedded Oak components.
 -dsannotations: com.oakchain.connector.mount.*
