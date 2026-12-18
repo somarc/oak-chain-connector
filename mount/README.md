@@ -73,7 +73,7 @@ java -jar $JAR disable   $AEM                                     # restores the
 - that every `Import-Package` of this bundle resolves against *this* instance's bundle cache and is allowed by the AEM 6.5 LTS API controller;
 - the validator's manifest version, journal head and head segment. An unreachable validator is a warning, because the mount attaches lazily.
 
-**enable** writes eight files and touches nothing under `repository/`:
+**enable** writes nine files (two of them the `SegmentNodeStoreService` override) and touches nothing under `repository/`:
 
 | File (under `crx-quickstart/`) | Purpose |
 |---|---|
