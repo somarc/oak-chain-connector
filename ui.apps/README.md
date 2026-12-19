@@ -97,3 +97,4 @@ read through `mount/lab/relay.py`.
 |---|---|
 | `lab/console-lab.py` | 31/31 assertions pass. The console's default page renders the mounted genesis: motto, its 17 sections in `sections` order, table of contents, titles (the image section, untitled, under its node name), seal and image (bytes match `ed06f9cb…`, served from the validator's `/api/blob`). The fixture checks pass as before. 0 new ERROR lines. The one ERROR line since boot came before the run: Felix metatype rejecting a stock Adobe DAM bundle's metatype XML when the mount tool's `verify` read `/system/console/status-Configurations.txt`. |
 | Browser | Full page rendered in the Granite shell: 17 sections, 18 tables. |
+| After the cluster's relaunch on trunk `2b51f64db7` (`integrityDigest` `f1b8af27…5a2e`) | `lab/console-lab.py` 31/31 again, the seal showing the new digest; 0 new ERROR lines |
