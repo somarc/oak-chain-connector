@@ -76,6 +76,7 @@ public class GenesisConsoleTest {
         assertEquals(image, section(console, "do-it-live.jpeg").file());
 
         Block properties = console.getProperties();
+        assertNull(properties.description());
         List<String> names = properties.values().stream().map(Block.Entry::name).toList();
         assertEquals(List.of("genesisTimestamp", "startHere"), names);
         assertEquals("1797537600000", properties.values().get(0).text());

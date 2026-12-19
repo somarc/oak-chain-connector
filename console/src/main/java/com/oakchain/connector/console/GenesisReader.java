@@ -50,9 +50,11 @@ final class GenesisReader {
         return new Block(name, name, null, "h2", "missing", List.of(), List.of(), List.of(), null, null, null, List.of());
     }
 
-    /** The node's own properties, except {@code skip}. */
+    /** The node's own properties, except {@code skip}; its description is shown elsewhere. */
     Block properties(Resource node, Set<String> skip) {
-        return block(node, 0, null, List.of(), skip);
+        Block b = block(node, 0, null, List.of(), skip);
+        return new Block(b.name(), b.title(), null, b.heading(), null, b.values(), b.sequences(), b.routes(), b.fields(),
+            b.example(), b.file(), List.of());
     }
 
     boolean truncated() {
