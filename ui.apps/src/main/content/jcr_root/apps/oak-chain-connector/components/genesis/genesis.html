@@ -1,0 +1,164 @@
+<!--/* The Oak Chain genesis, read from the mount. Genesis carries no resource types: this script maps it. */-->
+<div class="oakchain-genesis" data-sly-use.g="com.oakchain.connector.console.GenesisConsole">
+
+    <coral-alert data-sly-test="${g.state == 'mount-absent'}" variant="warning" class="oakchain-genesis-alert">
+        <coral-alert-header>The Oak Chain mount is not available</coral-alert-header>
+        <coral-alert-content>
+            AEM does not serve <code>${g.mountPath}</code>. Either the mount is not enabled on this instance, or its
+            validator has not answered yet: AEM starts without it and attaches it within one refresh once the validator
+            answers. Reload this page then.
+        </coral-alert-content>
+    </coral-alert>
+    <coral-alert data-sly-test="${g.state == 'genesis-missing'}" variant="warning" class="oakchain-genesis-alert">
+        <coral-alert-header>No genesis here</coral-alert-header>
+        <coral-alert-content><code>${g.genesisPath}</code> does not exist, or you cannot read it.</coral-alert-content>
+    </coral-alert>
+    <coral-alert data-sly-test="${g.state == 'unreadable'}" variant="error" class="oakchain-genesis-alert">
+        <coral-alert-header>Genesis could not be read</coral-alert-header>
+        <coral-alert-content>
+            <code>${g.genesisPath}</code>: ${g.error}. While the validator is down, nodes AEM has cached stay readable
+            and the rest return with it.
+        </coral-alert-content>
+    </coral-alert>
+
+    <sly data-sly-test="${g.state == 'ready'}">
+        <header class="oakchain-genesis-hero ${g.image ? 'oakchain-genesis-hero--image' : ''}">
+            <figure data-sly-test="${g.image}" class="oakchain-genesis-image">
+                <img src="${g.image.path}" alt="${g.message || 'Genesis image'}"/>
+            </figure>
+            <div class="oakchain-genesis-intro">
+                <p data-sly-test="${g.message}" class="oakchain-genesis-motto">${g.message}</p>
+                <h1 data-sly-test="${g.title}" class="oakchain-genesis-title">${g.title}</h1>
+                <p data-sly-test="${g.description}" class="oakchain-genesis-lead">${g.description}</p>
+                <dl class="oakchain-genesis-creed">
+                    <sly data-sly-test="${g.tagline}"><dt>tagline</dt><dd>${g.tagline}</dd></sly>
+                    <sly data-sly-test="${g.ethos}"><dt>ethos</dt><dd>${g.ethos}</dd></sly>
+                    <sly data-sly-test="${g.northStar}"><dt>northStar</dt><dd>${g.northStar}</dd></sly>
+                </dl>
+            </div>
+        </header>
+
+        <section data-sly-test="${g.seal}" class="oakchain-genesis-seal" aria-labelledby="oakchain-genesis-seal-title">
+            <h2 id="oakchain-genesis-seal-title">Seal</h2>
+            <dl data-sly-list.entry="${g.seal}">
+                <dt>${entry.name}</dt>
+                <dd><sly data-sly-call="${value @ entry=entry}"/></dd>
+            </dl>
+            <p class="oakchain-genesis-hint">
+                <code>integrityDigest</code> seals this genesis and salts the network's EIP-712 signing domain: a new
+                genesis is a new signing domain.
+            </p>
+        </section>
+
+        <details data-sly-test="${g.properties.values || g.properties.sequences}" class="oakchain-genesis-details">
+            <summary>Genesis node properties <code>${g.genesisPath}</code></summary>
+            <sly data-sly-call="${body @ block=g.properties}"/>
+        </details>
+
+        <p data-sly-test="${!g.ordered}" class="oakchain-genesis-note">
+            Genesis ${g.version} does not list its sections, so they appear in name order.
+        </p>
+
+        <nav class="oakchain-genesis-toc" aria-label="Sections">
+            <ol data-sly-list.section="${g.sections}">
+                <li><a href="#oakchain-genesis-${section.name}">${section.title}</a></li>
+            </ol>
+        </nav>
+
+        <section data-sly-repeat.section="${g.sections}" id="oakchain-genesis-${section.name}" class="oakchain-genesis-section">
+            <sly data-sly-call="${heading @ block=section}"/>
+            <sly data-sly-call="${body @ block=section}"/>
+            <div data-sly-repeat.nested="${section.descendants}" class="oakchain-genesis-nested oakchain-genesis-nested--${nested.heading}">
+                <sly data-sly-call="${heading @ block=nested}"/>
+                <sly data-sly-call="${body @ block=nested}"/>
+            </div>
+        </section>
+
+        <p data-sly-test="${g.truncated}" class="oakchain-genesis-note">
+            This tree is deeper or larger than the console shows; the rest is cut.
+        </p>
+    </sly>
+</div>
+
+<template data-sly-template.heading="${@ block}">
+    <h2 data-sly-element="${block.heading}" class="oakchain-genesis-heading">${block.title}<code
+        data-sly-test="${block.title != block.name}" class="oakchain-genesis-name">${block.name}</code></h2>
+    <p data-sly-test="${block.flag == 'missing'}" class="oakchain-genesis-flag">Listed in <code>sections</code>, but genesis has no such node.</p>
+    <p data-sly-test="${block.flag == 'unlisted'}" class="oakchain-genesis-flag">Not listed in <code>sections</code>.</p>
+</template>
+
+<template data-sly-template.body="${@ block}">
+    <p data-sly-test="${block.description}" class="oakchain-genesis-description">${block.description}</p>
+    <p data-sly-test="${block.file}" class="oakchain-genesis-file">
+        <a href="${block.file.path}">${block.name}</a> <span>${block.file.mimeType}</span>
+        <sly data-sly-test="${block.file.image}">· shown at the top of this page</sly>
+    </p>
+    <dl data-sly-test="${block.values}" data-sly-list.entry="${block.values}" class="oakchain-genesis-values">
+        <dt>${entry.name}</dt>
+        <dd><sly data-sly-call="${value @ entry=entry}"/></dd>
+    </dl>
+    <div data-sly-repeat.sequence="${block.sequences}" class="oakchain-genesis-sequence">
+        <p class="oakchain-genesis-label">${sequence.prefix}</p>
+        <ol data-sly-list.item="${sequence.items}"><li>${item}</li></ol>
+    </div>
+    <table data-sly-test="${block.routes}" is="coral-table" class="oakchain-genesis-table">
+        <thead is="coral-table-head">
+            <tr is="coral-table-row">
+                <th is="coral-table-headercell">Method</th>
+                <th is="coral-table-headercell">Path</th>
+                <th is="coral-table-headercell">Purpose</th>
+            </tr>
+        </thead>
+        <tbody is="coral-table-body" data-sly-list.route="${block.routes}">
+            <tr is="coral-table-row">
+                <td is="coral-table-cell"><span class="oakchain-genesis-method">${route.method}</span></td>
+                <td is="coral-table-cell"><code>${route.path}</code></td>
+                <td is="coral-table-cell">${route.purpose}</td>
+            </tr>
+        </tbody>
+    </table>
+    <sly data-sly-test="${block.fields}">
+        <p class="oakchain-genesis-label">fields</p>
+        <table is="coral-table" class="oakchain-genesis-table">
+            <thead is="coral-table-head">
+                <tr is="coral-table-row">
+                    <th is="coral-table-headercell">Field</th>
+                    <th is="coral-table-headercell">Type</th>
+                    <th is="coral-table-headercell">Required</th>
+                    <th is="coral-table-headercell">Description</th>
+                    <th is="coral-table-headercell">Allowed values</th>
+                </tr>
+            </thead>
+            <tbody is="coral-table-body" data-sly-list.field="${block.fields}">
+                <tr is="coral-table-row">
+                    <td is="coral-table-cell"><code>${field.name}</code></td>
+                    <td is="coral-table-cell">${field.type}</td>
+                    <td is="coral-table-cell">${field.required ? 'required' : 'optional'}</td>
+                    <td is="coral-table-cell">${field.description}</td>
+                    <td is="coral-table-cell"><sly data-sly-list.allowed="${field.allowedValues}"><code>${allowed}</code> </sly></td>
+                </tr>
+            </tbody>
+        </table>
+    </sly>
+    <sly data-sly-test="${block.example}">
+        <p class="oakchain-genesis-label">example</p>
+        <table is="coral-table" class="oakchain-genesis-table">
+            <thead is="coral-table-head">
+                <tr is="coral-table-row">
+                    <th is="coral-table-headercell">Field</th>
+                    <th is="coral-table-headercell">Value</th>
+                </tr>
+            </thead>
+            <tbody is="coral-table-body" data-sly-list.entry="${block.example}">
+                <tr is="coral-table-row">
+                    <td is="coral-table-cell"><code>${entry.name}</code></td>
+                    <td is="coral-table-cell"><sly data-sly-call="${value @ entry=entry}"/></td>
+                </tr>
+            </tbody>
+        </table>
+    </sly>
+</template>
+
+<template data-sly-template.value="${@ entry}"><pre data-sly-test="${entry.kind == 'code'}" class="oakchain-genesis-code"><code>${entry.text}</code></pre><code
+    data-sly-test="${entry.kind == 'mono'}">${entry.text}</code><sly data-sly-test="${entry.kind == 'text'}">${entry.text}</sly><ul
+    data-sly-test="${entry.kind == 'list'}" data-sly-list.item="${entry.items}" class="oakchain-genesis-chips"><li><code>${item}</code></li></ul></template>

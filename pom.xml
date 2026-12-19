@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- Builds the AEM 6.5 LTS mount: `mvn install` here is the same as `mvn -f mount/pom.xml install`. -->
+    <!-- Builds the AEM 6.5 LTS mount, the genesis console bundle and its content package. -->
     <groupId>com.oakchain</groupId>
     <artifactId>oak-chain-connector</artifactId>
     <version>0.1.0-SNAPSHOT</version>
@@ -13,5 +13,7 @@
 
     <modules>
         <module>mount</module>
+        <module>console</module>
+        <module>ui.apps</module>
     </modules>
 </project>

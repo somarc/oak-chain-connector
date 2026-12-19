@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Content package for AEM 6.5 LTS: the Tools > Oak Chain > Genesis console, its component and
+  clientlib, and the console bundle in /apps/oak-chain-connector/install. Install it with
+  Package Manager; it reads /oak-chain and never writes there.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.oakchain</groupId>
+    <artifactId>oak-chain-connector.ui.apps</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>content-package</packaging>
+    <name>Oak Chain Connector - Genesis Console Package (AEM 6.5 LTS)</name>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.oakchain</groupId>
+            <artifactId>oak-chain-connector.console</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <sourceDirectory>src/main/content/jcr_root</sourceDirectory>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.jackrabbit</groupId>
+                <artifactId>filevault-package-maven-plugin</artifactId>
+                <version>1.4.0</version>
+                <extensions>true</extensions>
+                <dependencies>
+                    <!-- AEM 6.5 node types (sling:Folder, cq:Component, cq:ClientLibraryFolder) for validation. -->
+                    <dependency>
+                        <groupId>biz.netcentric.aem</groupId>
+                        <artifactId>aem-nodetypes</artifactId>
+                        <version>6.5.7.0</version>
+                    </dependency>
+                </dependencies>
+                <configuration>
+                    <group>oak-chain</group>
+                    <name>oak-chain-connector-console</name>
+                    <packageType>mixed</packageType>
+                    <filterSource>src/main/content/META-INF/vault/filter.xml</filterSource>
+                    <embeddeds>
+                        <embedded>
+                            <groupId>com.oakchain</groupId>
+                            <artifactId>oak-chain-connector.console</artifactId>
+                            <target>/apps/oak-chain-connector/install</target>
+                        </embedded>
+                    </embeddeds>
+                    <validatorsSettings>
+                        <!-- AEM ships no /apps/cq/core/content/nav: the package types those overlay ancestors itself,
+                             and FileVault creates them only where they are missing. -->
+                        <jackrabbit-filter>
+                            <options>
+                                <severityForUncoveredAncestorNodes>info</severityForUncoveredAncestorNodes>
+                                <severityForUndefinedFilterRootAncestors>info</severityForUndefinedFilterRootAncestors>
+                            </options>
+                        </jackrabbit-filter>
+                        <!-- One package carries the /apps content and the bundle it needs. -->
+                        <jackrabbit-packagetype>
+                            <options>
+                                <legacyTypeSeverity>info</legacyTypeSeverity>
+                            </options>
+                        </jackrabbit-packagetype>
+                        <jackrabbit-nodetypes>
+                            <options>
+                                <cnds>tccl:aem.cnd</cnds>
+                            </options>
+                        </jackrabbit-nodetypes>
+                    </validatorsSettings>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

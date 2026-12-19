@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tools > Oak Chain > Genesis. A suffix renders another genesis-shaped node: genesis.html/some/path -->
+<jcr:root xmlns:sling="http://sling.apache.org/jcr/sling/1.0" xmlns:jcr="http://www.jcp.org/jcr/1.0" xmlns:nt="http://www.jcp.org/jcr/nt/1.0"
+    jcr:primaryType="nt:unstructured"
+    jcr:title="Oak Chain Genesis"
+    sling:resourceType="granite/ui/components/shell/page"
+    consoleId="oak-chain-genesis">
+    <head jcr:primaryType="nt:unstructured">
+        <clientlibs
+            jcr:primaryType="nt:unstructured"
+            sling:resourceType="granite/ui/components/coral/foundation/includeclientlibs"
+            categories="[coralui3,granite.ui.coral.foundation,oak-chain-connector.genesis-console]"/>
+    </head>
+    <title
+        jcr:primaryType="nt:unstructured"
+        sling:resourceType="granite/ui/components/coral/foundation/text"
+        text="Oak Chain Genesis"/>
+    <content
+        jcr:primaryType="nt:unstructured"
+        sling:resourceType="oak-chain-connector/components/genesis"
+        genesisPath="/oak-chain/00/00/00/0x0000000000000000000000000000000000000000/content/genesis"
+        mountPath="/oak-chain"/>
+</jcr:root>
