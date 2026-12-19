@@ -8,8 +8,11 @@ bundle and an opt-in tool in the same jar (`preflight`, `enable`, `verify`, `sta
 - Operators: [AEM 6.5 LTS Integration](https://oakchain.net/guide/aem-integration)
 - Developers: [`mount/README.md`](mount/README.md)
 
+With the mount in place, the content package in `ui.apps/` adds **Tools > Oak Chain > Genesis**, a read-only
+console that explains the genesis node the mount serves ([`ui.apps/README.md`](ui.apps/README.md)).
+
 ```bash
-mvn install    # builds mount/ (JDK 17+, Maven 3.9+)
+mvn install    # builds mount/, console/ and ui.apps/ (JDK 17+, Maven 3.9+)
 JAR=$(ls mount/target/oak-chain-connector.mount-*.jar)
 export OAKCHAIN_VALIDATOR_TOKEN='<validator token>'   # validators answer 401 without it
 java -jar $JAR preflight /opt/aem/author \

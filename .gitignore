@@ -23,3 +23,6 @@ release.properties
 
 # Logs
 *.log
+
+# Python
+__pycache__/

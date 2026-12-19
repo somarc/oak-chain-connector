@@ -1,0 +1,217 @@
+.oakchain-genesis {
+    box-sizing: border-box;
+    max-width: 72rem;
+    padding: 1.5rem 2rem 4rem;
+    color: #2c2c2c;
+    line-height: 1.5;
+}
+
+.oakchain-genesis code,
+.oakchain-genesis pre {
+    font-family: "Source Code Pro", Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+}
+
+.oakchain-genesis-alert {
+    display: block;
+    margin-bottom: 1.5rem;
+}
+
+.oakchain-genesis-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem;
+    align-items: start;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid #e1e1e1;
+}
+
+.oakchain-genesis-hero--image {
+    grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+}
+
+.oakchain-genesis-image {
+    margin: 0;
+}
+
+.oakchain-genesis-image img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid #e1e1e1;
+}
+
+.oakchain-genesis-motto {
+    margin: 0;
+    font-size: 2.5rem;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    line-height: 1.1;
+}
+
+.oakchain-genesis-title {
+    margin: 0.5rem 0 0.75rem;
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.oakchain-genesis-lead {
+    margin: 0 0 1rem;
+    font-size: 1rem;
+}
+
+.oakchain-genesis dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.25rem 1.25rem;
+    margin: 0.75rem 0;
+}
+
+.oakchain-genesis dt {
+    color: #6e6e6e;
+    font-family: "Source Code Pro", Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+    padding-top: 0.1rem;
+}
+
+.oakchain-genesis dd {
+    margin: 0;
+    min-width: 0;
+}
+
+.oakchain-genesis-seal {
+    margin: 1.5rem 0;
+    padding: 1rem 1.25rem;
+    background: #f5f5f5;
+    border-left: 4px solid #2c2c2c;
+}
+
+.oakchain-genesis-seal h2 {
+    margin: 0;
+    font-size: 1rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.oakchain-genesis-hint,
+.oakchain-genesis-note,
+.oakchain-genesis-flag,
+.oakchain-genesis-file {
+    color: #6e6e6e;
+    font-size: 0.875rem;
+}
+
+.oakchain-genesis-flag {
+    color: #c9252d;
+}
+
+.oakchain-genesis-details {
+    margin: 1rem 0 1.5rem;
+}
+
+.oakchain-genesis-details summary {
+    display: list-item;
+    cursor: pointer;
+    font-weight: 700;
+}
+
+.oakchain-genesis-toc ol {
+    columns: 3 14rem;
+    margin: 1rem 0 2rem;
+    padding-left: 1.5rem;
+}
+
+.oakchain-genesis-section {
+    padding: 1.5rem 0;
+    border-top: 1px solid #e1e1e1;
+    scroll-margin-top: 1rem;
+}
+
+.oakchain-genesis-heading {
+    margin: 0 0 0.5rem;
+}
+
+h2.oakchain-genesis-heading {
+    font-size: 1.375rem;
+}
+
+h3.oakchain-genesis-heading {
+    font-size: 1.125rem;
+}
+
+h4.oakchain-genesis-heading,
+h5.oakchain-genesis-heading,
+h6.oakchain-genesis-heading {
+    font-size: 1rem;
+}
+
+.oakchain-genesis-name {
+    margin-left: 0.75rem;
+    color: #6e6e6e;
+    font-weight: 400;
+}
+
+.oakchain-genesis-description {
+    margin: 0 0 0.75rem;
+}
+
+.oakchain-genesis-nested {
+    margin-top: 1.25rem;
+    padding-left: 1rem;
+    border-left: 2px solid #e1e1e1;
+}
+
+.oakchain-genesis-nested--h4 {
+    margin-left: 1rem;
+}
+
+.oakchain-genesis-nested--h5,
+.oakchain-genesis-nested--h6 {
+    margin-left: 2rem;
+}
+
+.oakchain-genesis-label {
+    margin: 0.75rem 0 0.25rem;
+    color: #6e6e6e;
+    font-family: "Source Code Pro", Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+}
+
+.oakchain-genesis-sequence ol {
+    margin: 0;
+    padding-left: 1.5rem;
+}
+
+.oakchain-genesis-code {
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    background: #f5f5f5;
+    white-space: pre-wrap;
+}
+
+.oakchain-genesis-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.oakchain-genesis-table {
+    width: 100%;
+    margin: 0.25rem 0 1rem;
+}
+
+.oakchain-genesis-method {
+    font-weight: 700;
+    font-family: "Source Code Pro", Menlo, Consolas, monospace;
+    font-size: 0.8125rem;
+}
+
+@media (max-width: 48rem) {
+    .oakchain-genesis-hero--image {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

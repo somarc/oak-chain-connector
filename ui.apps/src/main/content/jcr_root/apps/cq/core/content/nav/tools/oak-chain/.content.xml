@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jcr:root xmlns:jcr="http://www.jcp.org/jcr/1.0" xmlns:nt="http://www.jcp.org/jcr/nt/1.0"
+    jcr:primaryType="nt:unstructured"
+    jcr:title="Oak Chain"
+    id="oak-chain-tools">
+    <genesis
+        jcr:primaryType="nt:unstructured"
+        jcr:title="Genesis"
+        jcr:description="Read the Oak Chain genesis mounted at /oak-chain"
+        href="/apps/oak-chain-connector/content/genesis.html"
+        icon="book"
+        id="oak-chain-genesis"/>
+</jcr:root>
