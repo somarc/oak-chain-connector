@@ -10,6 +10,8 @@
 //      and answer 404, while every current read through AEM keeps answering 200 with exact bytes.
 //   5. Writes after GC appear in AEM, and AEM logs no segment/commit/index errors meanwhile.
 // It never starts, stops or signals anything; it writes and deletes only its own namespace.
+// Records are stored as genesis 2.4.0 does: <namespace>/content/<collection>/<contentType>-<millis>-<id>, the message
+// in oak:message, the bytes in the nt:file child `file`, which Sling serves as a file.
 //
 // Environment (defaults for the mount/lab setup):
 //   OAK_CHAIN_INFRA  oak-chain-infra checkout (tx.mjs, GC evaluators)   ../../../oak-chain-infra
@@ -54,6 +56,10 @@ const AEM_HOME = need('AEM_HOME');
 const EV = need('EVIDENCE');
 const GC_DEADLINE_MS = Number(env.GC_DEADLINE_MS ?? 900_000);
 const READER_MS = Number(env.READER_MS ?? 1000);
+const MESSAGE = 'oak:message';
+const bytesPath = (item) => `${item.storagePath}/file`;
+// No genesis shape declares 'page' or 'file', so each is stored in a collection of the same name.
+const recordPath = (ns, contentType) => new RegExp(`^${ns}/content/${contentType}/${contentType}-\\d+-[0-9a-f]{8}$`);
 const PLAN = { controlMessages: 2, controlBinaries: 1, bulkWrites: 16, bulkChars: 180_000, doomedBinaries: 3, binaryBytes: 20_480 };
 
 const { buildWrite, buildDelete, buildEnvelopeWrite, buildEnvelopeDelete, parseEnvelopeDomain, testKey } = await import(pathToFileURL(join(INFRA, 'src/tx.mjs')));
@@ -219,9 +225,9 @@ async function readerLoop(control) {
       const at = now();
       if (item.kind === 'message') {
         const r = await aem(`reader ${item.id}`, `${item.storagePath}.json`);
-        reads.push({ at, id: item.id, status: r.status, ms: r.ms, ok: r.status === 200 && r.json?.message === item.message });
+        reads.push({ at, id: item.id, status: r.status, ms: r.ms, ok: r.status === 200 && r.json?.[MESSAGE] === item.message });
       } else {
-        const r = await aem(`reader ${item.id}`, `${item.storagePath}/jcr:data`, { raw: true });
+        const r = await aem(`reader ${item.id}`, bytesPath(item), { raw: true });
         reads.push({ at, id: item.id, status: r.status, ms: r.ms, ok: r.status === 200 && sha256(r.bytes ?? Buffer.alloc(0)) === item.sha256 });
       }
     }
@@ -266,12 +272,13 @@ async function main() {
   }
   log(`P1 write ${items.length} items`);
   for (const item of items) {
-    const form = item.kind === 'binary' ? signWrite('file', item.message, item.bytes) : signWrite('page', item.message);
+    const contentType = item.kind === 'binary' ? 'file' : 'page';
+    const form = signWrite(contentType, item.message, item.kind === 'binary' ? item.bytes : undefined);
     item.proposalId = form.proposalId;
     const files = item.kind === 'binary' ? [{ field: 'file', name: `${item.id}.bin`, type: 'application/octet-stream', bytes: item.bytes }] : null;
     const r = await submit(`p1 write ${item.id}`, '/v1/propose-write', form, files);
     item.storagePath = r.json?.storagePath;
-    if (r.status !== 202 || !item.storagePath?.startsWith(`${ns}/`)) throw new Abort(`write ${item.id}: HTTP ${r.status} ${JSON.stringify(r.json)?.slice(0, 200)}`);
+    if (r.status !== 202 || !recordPath(ns, contentType).test(item.storagePath ?? '')) throw new Abort(`write ${item.id}: HTTP ${r.status} ${JSON.stringify(r.json)?.slice(0, 200)}`);
   }
   const outcomes = [];
   for (const item of items) outcomes.push(await committed(`p1 ${item.id}`, item.proposalId));
@@ -283,9 +290,9 @@ async function main() {
     for (const item of items) {
       if (item.kind === 'message') {
         const r = await aem(`p2 ${item.id}`, `${item.storagePath}.json`);
-        if (!(r.status === 200 && r.json?.message === item.message)) missing.push(`${item.id}:${r.status}`);
+        if (!(r.status === 200 && r.json?.[MESSAGE] === item.message)) missing.push(`${item.id}:${r.status}`);
       } else {
-        const r = await aem(`p2 ${item.id}`, `${item.storagePath}/jcr:data`, { raw: true });
+        const r = await aem(`p2 ${item.id}`, bytesPath(item), { raw: true });
         if (!(r.status === 200 && sha256(r.bytes ?? Buffer.alloc(0)) === item.sha256)) missing.push(`${item.id}:${r.status}`);
       }
     }
@@ -358,7 +365,7 @@ async function main() {
   const lo = await committed('p7 after-gc', lf.proposalId);
   const lateSeen = await waitFor('p7 AEM sees after-gc write', async () => {
     const r = await aem('p7 after-gc', `${late.storagePath}.json`);
-    return { done: r.status === 200 && r.json?.message === late.message, status: r.status };
+    return { done: r.status === 200 && r.json?.[MESSAGE] === late.message, status: r.status };
   }, 60_000, 1000);
   assert('p7-write-after-gc-visible', lo === 'COMMITTED' && lateSeen.ok, 'a write after GC is readable through AEM within 60 s', `${lo}, AEM ${lateSeen.status}`);
 
