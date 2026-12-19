@@ -82,8 +82,6 @@ final class Verify {
         if (aem != null) {
             List<String> log = aem.currentBootLog();
             long composites = log.stream().filter(l -> l.contains("Registering the composite node store")).count();
-            // Not our own --write-probe: Sling logs its intended rejection at ERROR.
-            long errors = log.stream().filter(l -> l.contains("*ERROR*") && !l.contains("oakchain-verify-probe")).count();
             boolean unresolved = log.stream().anyMatch(l -> l.contains("Unable to resolve " + BUNDLE));
             if (expectMount) {
                 out.add(new Check(composites == 1 ? Status.PASS : Status.FAIL, "Composite registrations this boot",
@@ -100,7 +98,6 @@ final class Verify {
                 out.add(new Check(primary ? Status.PASS : Status.WARN, "Primary TarMK", primary ? "SegmentNodeStoreService opened segmentstore" : "no 'TarMK opened' line found"));
             }
             out.add(new Check(unresolved ? Status.FAIL : Status.PASS, "Bundle resolution", unresolved ? BUNDLE + " failed to resolve" : "no resolution errors"));
-            out.add(new Check(errors == 0 ? Status.PASS : Status.INFO, "ERROR lines this boot", String.valueOf(errors)));
         }
 
         if (expectMount) {
@@ -125,6 +122,13 @@ final class Verify {
             int deleted = post("/var/oakchain-verify-probe", ":operation=delete");
             out.add(new Check(created / 100 == 2 && deleted / 100 == 2 ? Status.PASS : Status.FAIL, "Global write",
                     "create HTTP " + created + ", delete HTTP " + deleted));
+        }
+
+        if (aem != null) {
+            // Counted last: verify's own requests can log one (reading the configuration status makes Felix parse
+            // every bundle's metatype). Not our own --write-probe: Sling logs its intended rejection at ERROR.
+            long errors = aem.currentBootLog().stream().filter(l -> l.contains("*ERROR*") && !l.contains("oakchain-verify-probe")).count();
+            out.add(new Check(errors == 0 ? Status.PASS : Status.INFO, "ERROR lines this boot", String.valueOf(errors)));
         }
         return out;
     }
