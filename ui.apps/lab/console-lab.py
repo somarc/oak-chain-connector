@@ -54,8 +54,9 @@ def get(path):
 
 
 def curl(*form, path):
-    out = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "-u", AUTH, *form, AEM + path],
-                         capture_output=True, text=True, check=True)
+    # credentials reach curl on stdin (-K -), never on its command line
+    out = subprocess.run(["curl", "-s", "-K", "-", "-o", "/dev/null", "-w", "%{http_code}", *form, AEM + path],
+                         input=f'user = "{AUTH}"\n', capture_output=True, text=True, check=True)
     return int(out.stdout)
 
 
