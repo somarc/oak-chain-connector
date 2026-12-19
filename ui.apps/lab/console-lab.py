@@ -202,7 +202,8 @@ check("2.3.0: names stand in for missing titles",
       all(page.headings.get(k, "").startswith(v.get("jcr:title", k)) for k, v in g230.items() if isinstance(v, dict)),
       sorted(k for k, v in g230.items() if isinstance(v, dict) and "jcr:title" not in v))
 check("2.3.0: name-order note", any("does not list its sections" in n for n in page.notes), page.notes)
-check("2.3.0: seal version", page.seal.get("version") == "2.3.0", page.seal.get("version"))
+check("2.3.0: seal", page.seal == {k: g230[k] for k in ("version", "chainId", "integrityDigest", "genesisValidator",
+                                                        "genesisDate")}, page.seal)
 
 status, page = console(f"{FIXTURES}/no-such-genesis")
 check("missing genesis: alert", status == 200 and page.alerts == ["No genesis here"], page.alerts)

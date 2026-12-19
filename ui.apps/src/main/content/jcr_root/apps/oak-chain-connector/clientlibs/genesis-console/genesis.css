@@ -111,6 +111,7 @@
 }
 
 .oakchain-genesis-details summary {
+    display: list-item;
     cursor: pointer;
     font-weight: 700;
 }

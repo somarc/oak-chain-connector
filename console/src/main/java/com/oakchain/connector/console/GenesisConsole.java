@@ -34,9 +34,11 @@ public class GenesisConsole {
     static final String GENESIS_PATH = MOUNT_PATH + "/00/00/00/0x0000000000000000000000000000000000000000/content/genesis";
 
     private static final Logger LOG = LoggerFactory.getLogger(GenesisConsole.class);
-    private static final List<String> SEAL = List.of("version", "networkName", "integrityDigest", "genesisValidator", "genesisDate");
+    /** chainId is what genesis called the network before 2.4.0 renamed it networkName. */
+    private static final List<String> SEAL = List.of("version", "networkName", "chainId", "integrityDigest", "genesisValidator",
+        "genesisDate");
     private static final Set<String> SHOWN_ELSEWHERE = Set.of("message", "tagline", "ethos", "northStar", "sections",
-        "version", "networkName", "integrityDigest", "genesisValidator", "genesisDate");
+        "version", "networkName", "chainId", "integrityDigest", "genesisValidator", "genesisDate");
 
     private final String mountPath;
     private final String genesisPath;
@@ -145,7 +147,7 @@ public class GenesisConsole {
         return genesis.get("version", String.class);
     }
 
-    /** version, networkName, integrityDigest, genesisValidator and genesisDate, where present. */
+    /** version, networkName (chainId before 2.4.0), integrityDigest, genesisValidator and genesisDate, where present. */
     public List<Block.Entry> getSeal() {
         return seal;
     }

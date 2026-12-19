@@ -150,7 +150,7 @@ public class GenesisConsoleTest {
 
     @Test
     public void fallsBackToChildNamesForGenesisWithoutSections() throws Exception {
-        node(GENESIS, "message", "DO IT LIVE!", "version", "2.3.0");
+        node(GENESIS, "message", "DO IT LIVE!", "version", "2.3.0", "chainId", "oak-blockchain-aem");
         node(GENESIS + "/protocol", "version", "2.3.0");
         node(GENESIS + "/about", "jcr:title", "About OakChain");
         imageFile();
@@ -164,6 +164,8 @@ public class GenesisConsoleTest {
         assertEquals("About OakChain", section(console, "about").title());
         assertTrue(console.getSections().stream().allMatch(block -> block.flag() == null));
         assertEquals(GENESIS + "/do-it-live.jpeg", console.getImage().path());
+        assertEquals(List.of("version", "chainId"), console.getSeal().stream().map(Block.Entry::name).toList());
+        assertEquals(List.of(), console.getProperties().values());
     }
 
     @Test
