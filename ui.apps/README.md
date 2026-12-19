@@ -58,7 +58,8 @@ The console bundle is separate from the mount bundle: updating the mount bundle 
 ## Lab
 
 `lab/console-lab.py <aem-url> <package.zip> <fixtures-dir> --error-log <error.log>` installs the package on a
-lab instance, imports two real genesis fixtures under `/content/oak-chain-fixtures` and asserts what the
+lab instance and imports two real genesis fixtures under `/content/oak-chain-fixtures` (`<fixtures-dir>` holds
+`genesis-2.4.0.json`, `genesis-2.3.0.json` and the genesis image `do-it-live.jpeg`). It then asserts what the
 console renders: the Tools entry, each state, 2.4.0 in `sections` order with its seal and image, the 2.3.0
 fallback, and no new ERROR lines. It refuses `:4502` unless `--allow-4502` is given.
 
@@ -80,5 +81,6 @@ was running a GC campaign and was not mounted. Fixtures: genesis 2.4.0 from
 
 | Check | Result |
 |---|---|
-| `lab/console-lab.py` | LAB_RESULT |
+| `lab/console-lab.py`, first install (`cc8df8b`) | 23/23 assertions pass: Tools entry with the stock groups kept; mount-absent alert while `/oak-chain` is 404; 2.4.0 with its 17 sections in `sections` order, table of contents, titles, seal and image (bytes match `ed06f9cb…`); 2.3.0 in name order, names standing in for its six untitled sections, the name-order note; missing-genesis alert; 0 new ERROR lines |
+| Same instance, package upgraded to `1a14915`, then `9c0cf02` | 23/23 each time; 0 ERROR lines in `error.log` since boot, all 592 bundles active |
 | Rendered through the mount | Not in this run. The console reads the mount through the same Sling resource API as the fixtures. Earlier lab runs read the mounted genesis tree and its image through AEM (see `mount/README.md`). |
