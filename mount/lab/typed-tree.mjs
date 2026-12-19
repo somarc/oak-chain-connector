@@ -6,6 +6,8 @@
 // and asserts:
 //   1. every node has jcr:primaryType, typed NAME (none missing, none STRING);
 //   2. every node on a written path above its record is oak:Unstructured, the record nt:unstructured;
+//      since genesis 2.4.0 that path ends in a collection folder, content/<collection>/<contentType>-<millis>-<id>,
+//      and the records are the only other nodes under content;
 //   3. the same holds for the genesis wallet path and the genesis record;
 //   4. all validators report the same path -> type listing;
 //   5. with AEM set: AEM reads every node through the mount with the same primary type, and its
@@ -55,6 +57,9 @@ const { classifyOperation } = await import(pathToFileURL(join(INFRA, 'src/harnes
 const CONTAINER = 'oak:Unstructured';
 const RECORD = 'nt:unstructured';
 const GENESIS = '0x0000000000000000000000000000000000000000';
+// No genesis shape declares 'page', so its records are stored in a collection of the same name.
+const CONTENT_TYPE = 'page';
+const RECORD_NAME = new RegExp(`/${CONTENT_TYPE}/${CONTENT_TYPE}-\\d+-[0-9a-f]{8}$`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const assert = (name, ok, observed) => {
@@ -141,8 +146,8 @@ const { domain, why } = await envelopeDomain();
 console.log(`signing: ${domain ? 'EIP-712 envelope' : 'legacy EIP-191'} (${why})`);
 const sign = (fields) => (domain ? buildEnvelopeWrite({ ...fields, domain, key: key.privateKey }) : buildWrite({ ...fields, key: key.privateKey }));
 const outcomes = [
-  await write(sign({ organization: 'typecheck', message: `typed-tree org ${Date.now()}` })),
-  await write(sign({ message: `typed-tree plain ${Date.now()}` })),
+  await write(sign({ contentType: CONTENT_TYPE, organization: 'typecheck', message: `typed-tree org ${Date.now()}` })),
+  await write(sign({ contentType: CONTENT_TYPE, message: `typed-tree plain ${Date.now()}` })),
 ];
 assert('writes-committed', outcomes.every((o) => o === 'COMMITTED'), outcomes.join(','));
 await sleep(3000);
@@ -157,12 +162,15 @@ assert('every-node-typed-as-name', bad.length === 0, bad.length ? bad.slice(0, 1
 const expect = (path, type) => first.get(path) === `${type} (NAME)`;
 const root = shard(wallet);
 const parts = root.split('/').slice(1);
-const writePaths = [...parts.map((_, i) => `/${parts.slice(0, i + 1).join('/')}`), `${root}/typecheck`, `${root}/typecheck/content`, `${root}/content`];
+const contents = [`${root}/typecheck/content`, `${root}/content`];
+const collections = contents.map((c) => `${c}/${CONTENT_TYPE}`);
+const writePaths = [...parts.map((_, i) => `/${parts.slice(0, i + 1).join('/')}`), `${root}/typecheck`, ...contents, ...collections];
 const childOf = (p, parent) => p.startsWith(`${parent}/`) && !p.slice(parent.length + 1).includes('/');
-const records = [...first.keys()].filter((p) => childOf(p, `${root}/typecheck/content`) || childOf(p, `${root}/content`));
+const records = [...first.keys()].filter((p) => contents.some((c) => p.startsWith(`${c}/`)) && !collections.includes(p));
 assert('write-path-containers', writePaths.every((p) => expect(p, CONTAINER)),
   writePaths.filter((p) => !expect(p, CONTAINER)).map((p) => `${p} = ${first.get(p)}`).join('; ') || `${writePaths.length} containers`);
-assert('write-records', records.length === 2 && records.every((p) => expect(p, RECORD)), records.map((p) => `${p} = ${first.get(p)}`).join('; '));
+assert('write-records', records.length === 2 && records.every((p) => expect(p, RECORD) && collections.some((c) => childOf(p, c)) && RECORD_NAME.test(p)),
+  records.map((p) => `${p} = ${first.get(p)}`).join('; '));
 
 const g = shard(GENESIS);
 const genesisPath = ['/oak-chain', '/oak-chain/00', '/oak-chain/00/00', '/oak-chain/00/00/00', g, `${g}/content`];

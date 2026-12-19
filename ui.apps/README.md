@@ -61,7 +61,9 @@ The console bundle is separate from the mount bundle: updating the mount bundle 
 lab instance and imports two real genesis fixtures under `/content/oak-chain-fixtures` (`<fixtures-dir>` holds
 `genesis-2.4.0.json`, `genesis-2.3.0.json` and the genesis image `do-it-live.jpeg`). It then asserts what the
 console renders: the Tools entry, each state, 2.4.0 in `sections` order with its seal and image, the 2.3.0
-fallback, and no new ERROR lines. It refuses `:4502` unless `--allow-4502` is given.
+fallback, and no new ERROR lines. When the mount serves a genesis that lists its sections, the console's default
+page gets the same 2.4.0 checks against that genesis, read through AEM. It refuses `:4502` unless `--allow-4502`
+is given.
 
 `lab/GenesisFixture.java` writes the fixtures with the validator's own `CanonicalGenesisContent` on an
 in-memory store, verifies them as a validator does, and leaves out the image, which the lab uploads:
@@ -83,4 +85,16 @@ was running a GC campaign and was not mounted. Fixtures: genesis 2.4.0 from
 |---|---|
 | `lab/console-lab.py`, first install (`cc8df8b`) | 23/23 assertions pass: Tools entry with the stock groups kept; mount-absent alert while `/oak-chain` is 404; 2.4.0 with its 17 sections in `sections` order, table of contents, titles, seal and image (bytes match `ed06f9cb…`); 2.3.0 in name order, names standing in for its six untitled sections, the name-order note; missing-genesis alert; 0 new ERROR lines |
 | Same instance, package upgraded to `1a14915`, then `9c0cf02` | 23/23 each time; 0 ERROR lines in `error.log` since boot, all 592 bundles active |
-| Rendered through the mount | Not in this run. The console reads the mount through the same Sling resource API as the fixtures. Earlier lab runs read the mounted genesis tree and its image through AEM (see `mount/README.md`). |
+| Rendered through the mount | Not in this run; see the next section. |
+
+### Rendered through a live mount, 2026-12-19
+
+A fresh copy of the same virgin instance on `:4503`, mount enabled against the live three-validator cluster
+(jackrabbit-oak trunk `95c88f6f87`, genesis 2.4.0, `integrityDigest` `5d149648…ce4e`), validator-0 on `:8090`
+read through `mount/lab/relay.py`.
+
+| Check | Result |
+|---|---|
+| `lab/console-lab.py` | 31/31 assertions pass. The console's default page renders the mounted genesis: motto, its 17 sections in `sections` order, table of contents, titles (the image section, untitled, under its node name), seal and image (bytes match `ed06f9cb…`, served from the validator's `/api/blob`). The fixture checks pass as before. 0 new ERROR lines. The one ERROR line since boot came before the run: Felix metatype rejecting a stock Adobe DAM bundle's metatype XML when the mount tool's `verify` read `/system/console/status-Configurations.txt`. |
+| Browser | Full page rendered in the Granite shell: 17 sections, 18 tables. |
+| After the cluster's relaunch on trunk `2b51f64db7` (`integrityDigest` `f1b8af27…5a2e`) | `lab/console-lab.py` 31/31 again, the seal showing the new digest; 0 new ERROR lines |

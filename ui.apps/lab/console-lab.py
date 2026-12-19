@@ -7,6 +7,9 @@ usage: console-lab.py <aem-url> <package.zip> <fixtures-dir> [--error-log <crx-q
 fixtures-dir holds genesis-2.4.0.json and genesis-2.3.0.json (written by GenesisFixture.java with the
 validator's own CanonicalGenesisContent) and do-it-live.jpeg.
 
+With the mount served and its genesis listing its sections (2.4.0), the console's default page is checked against
+that genesis, read through AEM, as the 2.4.0 fixture is.
+
 Writes to the target instance: installs the package and imports both fixtures under
 /content/oak-chain-fixtures. It never writes under /oak-chain. Refuses :4502 unless --allow-4502.
 env: OAKCHAIN_AEM_AUTH=user:password (default admin:admin for a lab instance)
@@ -24,6 +27,7 @@ from html.parser import HTMLParser
 
 CONSOLE = "/apps/oak-chain-connector/content/genesis.html"
 FIXTURES = "/content/oak-chain-fixtures"
+GENESIS = "/oak-chain/00/00/00/0x0000000000000000000000000000000000000000/content/genesis"
 BUNDLE = "com.oakchain.connector.console"
 IMAGE_SHA256 = "ed06f9cbf0fe878013ccb266170e6b3ba676933a6f065675cc0115c840bf1442"
 
@@ -135,6 +139,22 @@ def console(suffix=""):
     return status, Page(body.decode("utf-8", errors="replace"))
 
 
+def check_sectioned(label, status, page, g, image):
+    """A genesis that lists its sections (2.4.0) renders them in that order, with its seal and image."""
+    check(f"{label}: HTTP 200, no alert", status == 200 and not page.alerts, page.alerts)
+    check(f"{label}: motto", page.motto == g["message"], page.motto)
+    check(f"{label}: sections in sections order", page.sections == g["sections"], page.sections)
+    check(f"{label}: table of contents", page.toc == [f"#oakchain-genesis-{s}" for s in g["sections"]])
+    check(f"{label}: section titles", all(page.headings.get(s, "").startswith(g[s].get("jcr:title", s))
+                                          for s in g["sections"] if s in g), page.headings)
+    check(f"{label}: seal", page.seal == {k: g[k] for k in ("version", "networkName", "integrityDigest",
+                                                            "genesisValidator", "genesisDate")}, page.seal)
+    check(f"{label}: no name-order note", not page.notes, page.notes)
+    check(f"{label}: image", page.image == image, page.image)
+    code, body = get(page.image or "/missing")
+    check(f"{label}: image bytes", code == 200 and hashlib.sha256(body).hexdigest() == IMAGE_SHA256, f"HTTP {code}")
+
+
 baseline = errors()
 print(f"target {AEM}; ERROR lines in error.log before: {baseline}", flush=True)
 
@@ -165,7 +185,12 @@ status, page = console()
 if mount_status == 404:
     check("mount absent: alert", status == 200 and page.alerts == ["The Oak Chain mount is not available"], page.alerts)
 else:
-    check("mount served: genesis renders", status == 200 and page.motto == "DO IT LIVE!", page.alerts)
+    code, body = get(GENESIS + ".infinity.json")
+    mounted = json.loads(body) if code == 200 else {}
+    if "sections" in mounted:
+        check_sectioned(f"mounted {mounted.get('version')}", status, page, mounted, f"{GENESIS}/do-it-live.jpeg")
+    else:
+        check("mount served: genesis renders", status == 200 and page.motto == "DO IT LIVE!", page.alerts)
 
 code, _ = get(FIXTURES + ".json")
 if code == 404:
@@ -180,18 +205,7 @@ for version in ("2.4.0", "2.3.0"):
 with open(f"{FIXTURE_DIR}/genesis-2.4.0.json", encoding="utf-8") as f:
     g240 = json.load(f)
 status, page = console(f"{FIXTURES}/genesis-2.4.0")
-check("2.4.0: HTTP 200, no alert", status == 200 and not page.alerts, page.alerts)
-check("2.4.0: motto", page.motto == g240["message"], page.motto)
-check("2.4.0: sections in sections order", page.sections == g240["sections"], page.sections)
-check("2.4.0: table of contents", page.toc == [f"#oakchain-genesis-{s}" for s in g240["sections"]])
-check("2.4.0: section titles", all(page.headings.get(s, "").startswith(g240[s]["jcr:title"])
-                                    for s in g240["sections"] if s in g240), page.headings)
-check("2.4.0: seal", page.seal == {k: g240[k] for k in ("version", "networkName", "integrityDigest", "genesisValidator",
-                                                        "genesisDate")}, page.seal)
-check("2.4.0: no name-order note", not page.notes, page.notes)
-check("2.4.0: image", page.image == f"{FIXTURES}/genesis-2.4.0/do-it-live.jpeg", page.image)
-code, body = get(page.image or "/missing")
-check("2.4.0: image bytes", code == 200 and hashlib.sha256(body).hexdigest() == IMAGE_SHA256, f"HTTP {code}")
+check_sectioned("2.4.0", status, page, g240, f"{FIXTURES}/genesis-2.4.0/do-it-live.jpeg")
 
 with open(f"{FIXTURE_DIR}/genesis-2.3.0.json", encoding="utf-8") as f:
     g230 = json.load(f)
