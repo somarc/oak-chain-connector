@@ -89,8 +89,8 @@
                             <bnd><![CDATA[
 Bundle-SymbolicName: com.oakchain.connector.console
 Bundle-Description: Read-only Touch UI console that explains the Oak Chain genesis mounted at /oak-chain
--exportcontents:
-Private-Package: com.oakchain.connector.console
+# HTL compiles data-sly-use classes against the dynamic class loader, which sees exported packages only.
+-exportcontents: com.oakchain.connector.console;version=0.1.0
 Sling-Model-Packages: com.oakchain.connector.console
 -noextraheaders: true
                             ]]></bnd>

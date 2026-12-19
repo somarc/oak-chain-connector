@@ -81,7 +81,7 @@
 </div>
 
 <template data-sly-template.heading="${@ block}">
-    <h2 data-sly-element="${block.heading}" class="oakchain-genesis-heading">${block.title}<code
+    <h2 data-sly-element="${block.heading}" class="oakchain-genesis-heading">${block.title} <code
         data-sly-test="${block.title != block.name}" class="oakchain-genesis-name">${block.name}</code></h2>
     <p data-sly-test="${block.flag == 'missing'}" class="oakchain-genesis-flag">Listed in <code>sections</code>, but genesis has no such node.</p>
     <p data-sly-test="${block.flag == 'unlisted'}" class="oakchain-genesis-flag">Not listed in <code>sections</code>.</p>
